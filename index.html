@@ -121,11 +121,11 @@
 
         <label for="evModel">Select EV Model:</label>
         <select id="evModel">
-            <option value="bolt">Bolt EV (65 kWh)</option>
-            <option value="id4">ID.4 EV (82 kWh)</option>
+            <option value="house">House (48 kWh)</option>
             <option value="leaf">Leaf EV (40 kWh)</option>
             <option value="tardis">Tesla EV (81 kWh)</option>
-            <option value="house">House (48 kWh)</option>
+            <option value="id4">ID.4 EV (82 kWh)</option>
+            <option value="bolt">Bolt EV (65 kWh)</option>
         </select>
 
         <label for="currentSOC"><span id="currentSOCLabelText">Current State of Charge (SOC):</span> <span id="currentSOCValue">50</span>% <span id="liveIndicator"></span></label>
@@ -267,9 +267,9 @@
             evModelSelect.addEventListener('change', function() {
                 updateLabelsForModel();
                 if (isHouseSelected()) {
-                    // Default reserve of 20% when switching to House
-                    targetSOCInput.value = 20;
-                    targetSOCValueSpan.textContent = 20;
+                    // Default reserve of 30% when switching to House
+                    targetSOCInput.value = 30;
+                    targetSOCValueSpan.textContent = 30;
                     if (liveSOC !== null) {
                         applyLiveSOC();
                         return;
