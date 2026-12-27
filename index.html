@@ -183,6 +183,7 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const HOUSE_MODEL = 'house';
+			const TESLA_MODEL = 'tardis';
             const DEFAULT_MQTT_URL = 'ws://dougs-gardenbox1.local:9001';
             const DEFAULT_MQTT_TOPIC = 'homeassistant/yambms_shunt/SOC';
 
@@ -221,6 +222,10 @@
 
             function isHouseSelected() {
                 return evModelSelect.value === HOUSE_MODEL;
+            }
+
+			function isTeslaSelected() {
+                return evModelSelect.value === TESLA_MODEL;
             }
 
             function updateLabelsForModel() {
@@ -275,10 +280,15 @@
                         return;
                     }
                 } else {
-                    // Reset target SOC to 80% for EV models
-                    targetSOCInput.value = 80;
-                    targetSOCValueSpan.textContent = 80;
-
+					if (isTeslaSelected()) {
+                        // Reset target SOC to 76% for Tesla EV model
+                        targetSOCInput.value = 76;
+                        targetSOCValueSpan.textContent = 76;
+	                } else {
+                        // Reset target SOC to 80% for EV models
+                        targetSOCInput.value = 80;
+                        targetSOCValueSpan.textContent = 80;
+					}
                     // Set default Current SOC to 50% for EV models
                     currentSOCInput.value = 50;
                     currentSOCValueSpan.textContent = 50;
