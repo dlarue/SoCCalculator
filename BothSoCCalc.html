@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    // <version> 1.0
-    <title>EV Charge Calculator</title>
+    <title>EV Charging Calculator</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -18,162 +18,419 @@
             border-radius: 8px;
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
             max-width: 500px;
-            margin: 30px auto;
+            margin: 0 auto;
         }
-        h1 {
-            color: #0056b3;
+        h1, h2 {
             text-align: center;
-            margin-bottom: 25px;
-        }
-        .form-group {
-            margin-bottom: 15px;
+            color: #0056b3;
         }
         label {
             display: block;
-            margin-bottom: 5px;
+            margin-bottom: 28px;
             font-weight: bold;
         }
-        select, input[type="number"] {
-            width: calc(100% - 22px);
+        select, input[type="number"], input[type="text"] {
+            width: calc(100% - 22px); /* Account for padding and border */
             padding: 10px;
+            margin-bottom: 20px;
             border: 1px solid #ddd;
             border-radius: 4px;
             font-size: 16px;
-            box-sizing: border-box; /* Include padding in width */
         }
-        button {
-            background-color: #007bff;
-            color: white;
-            padding: 12px 20px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 18px;
+        input[type="range"] {
             width: 100%;
-            margin-top: 20px;
-        }
-        button:hover {
-            background-color: #0056b3;
+            margin-bottom: 20px;
         }
         #result {
             margin-top: 30px;
             text-align: center;
             padding: 15px;
-            border: 2px solid #28a745;
-            border-radius: 8px;
-            background-color: #e2f0d9;
+            background-color: #e9f7ef;
+            border: 1px solid #d0f0d6;
+            border-radius: 5px;
         }
-        #result .result-text { /* Style for the explanatory text */
-            font-size: 1.2em;
-            color: #333;
-            margin-bottom: 10px;
-        }
-        #result .highlight-kwh { /* New style for the H2 bold number and kWh */
+        #result h2 {
             margin: 0;
             color: #28a745;
-            font-size: 2em; /* H2 size */
-            font-weight: bold; /* Bold text */
-            display: block; /* Ensures it's on its own line */
         }
-        .error-message {
-            color: #dc3545;
+        details.mqtt-settings {
+            margin-top: 25px;
+            border-top: 1px solid #ddd;
+            padding-top: 15px;
+        }
+        details.mqtt-settings summary {
+            cursor: pointer;
             font-weight: bold;
-            font-size: 1.2em;
-            margin-top: 10px;
+            color: #0056b3;
+            margin-bottom: 10px;
+        }
+        .mqtt-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .mqtt-status {
+            font-weight: bold;
+        }
+        .mqtt-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .mqtt-buttons button {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 4px;
+            background-color: #0056b3;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .mqtt-buttons button:hover {
+            background-color: #003d80;
+        }
+        .mqtt-checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: normal;
+            font-size: 14px;
+            margin-bottom: 15px;
+        }
+        .mqtt-hint {
+            font-size: 12px;
+            font-weight: normal;
+            color: #777;
+            margin-top: -14px;
+            margin-bottom: 15px;
+        }
+        #liveIndicator {
+            font-size: 13px;
+            font-weight: normal;
+            color: #28a745;
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>EV Charge Calculator</h1>
+	<h2>LaRue Electric</h2>
+        <h1>EV Charging Calculator</h1>
 
-        <div class="form-group">
-            <label for="evModel">Select EV Model:</label>
-            <select id="evModel">
-                <option value="">--Please choose an EV--</option>
-                <option value="bolt">Bolt EV (65 kWh battery)</option>
-                <option value="id4">ID.4 EV (82 kWh battery)</option>
-                <option value="leaf">Leaf EV (40 kWh battery)</option>
-                <option value="tardis">Tesla EV (81 kWh battery)</option>
-                <option value="house">House (48 kWh battery)</option>
-            </select>
-        </div>
+        <label for="evModel">Select EV Model:</label>
+        <select id="evModel">
+            <option value="house">House (48 kWh)</option>
+            <option value="leaf">Leaf EV (40 kWh)</option>
+            <option value="tardis">Tesla EV (81 kWh)</option>
+            <option value="id4">ID.4 EV (82 kWh)</option>
+            <option value="bolt">Bolt EV (65 kWh)</option>
+        </select>
 
-        <div class="form-group">
-            <label for="currentSOC">Current SOC (%):</label>
-            <input type="number" id="currentSOC" min="0" max="100" placeholder="Enter current State of Charge">
-        </div>
+        <label for="currentSOC"><span id="currentSOCLabelText">Current State of Charge (SOC):</span> <span id="currentSOCValue">50</span>% <span id="liveIndicator"></span></label>
+        <input type="range" id="currentSOC" min="0" max="100" value="50">
 
-        <div class="form-group">
-            <label for="limitSOC">Charge Limit SOC (%):</label>
-            <input type="number" id="limitSOC" min="0" max="100" value="80" placeholder="Enter State of Charge Limit">
-        </div>
-
-        <button onclick="calculateKWh()">Calculate kWh Needed</button>
+        <label for="targetSOC"><span id="targetSOCLabelText">Target State of Charge (SOC):</span> <span id="targetSOCValue">80</span>%</label>
+        <input type="range" id="targetSOC" min="0" max="100" value="80">
 
         <div id="result">
+            <h2><span id="kwhNeeded">0</span> <span id="resultLabelText">kWh needed</span></h2>
+        </div>
+
+        <details class="mqtt-settings">
+            <summary>MQTT Settings (Home Battery SOC)</summary>
+
+            <label for="mqttUrl">Broker WebSocket URL</label>
+            <input type="text" id="mqttUrl" placeholder="wss://192.168.1.50:8081/mqtt">
+            <div class="mqtt-hint">Default guess below is ws://dougs-gardenbox1.local:9001 (Home Assistant's Mosquitto add-on default non-TLS websocket port). Use wss://dougs-gardenbox1.local:8884 instead if this page is loaded over https (e.g. github.io) and TLS is enabled on the add-on — otherwise the browser will block the connection as mixed content. Check Settings &gt; Add-ons &gt; Mosquitto broker &gt; Configuration on your Home Assistant instance to confirm the actual ports.</div>
+
+            <label for="mqttTopic">SOC Topic</label>
+            <input type="text" id="mqttTopic" placeholder="home/battery/soc">
+
+            <label for="mqttUsername">Username</label>
+            <input type="text" id="mqttUsername" placeholder="MQTT username (leave blank if broker allows anonymous access)">
+
+            <label for="mqttPassword">Password</label>
+            <input type="password" id="mqttPassword" placeholder="MQTT password">
+            <div class="mqtt-hint">Home Assistant's Mosquitto add-on does not allow anonymous connections by default — a username/password is required. Stored in this browser's local storage in plain text, so only use this on a trusted personal device.</div>
+
+            <label for="mqttJsonKey">JSON Key (optional)</label>
+            <input type="text" id="mqttJsonKey" placeholder="e.g. soc — leave blank if payload is a plain number">
+
+            <div class="mqtt-checkbox-row">
+                <input type="checkbox" id="mqttAutoConnect" checked>
+                <label for="mqttAutoConnect" style="margin:0; font-weight:normal;">Auto-connect on page load</label>
             </div>
+
+            <div class="mqtt-buttons">
+                <button type="button" id="mqttConnectBtn">Connect</button>
+                <button type="button" id="mqttDisconnectBtn">Disconnect</button>
+            </div>
+
+            <div class="mqtt-row">
+                <span>Status:</span>
+                <span class="mqtt-status" id="mqttStatus">Disconnected</span>
+            </div>
+            <div class="mqtt-row">
+                <span>Last update:</span>
+                <span id="mqttLastUpdate">—</span>
+            </div>
+        </details>
+
     </div>
 
     <script>
-        function calculateKWh() {
-            const evModel = document.getElementById('evModel').value;
-            const currentSOC = parseFloat(document.getElementById('currentSOC').value);
-            const limitSOC = parseFloat(document.getElementById('limitSOC').value);
-            const resultDiv = document.getElementById('result');
+        document.addEventListener('DOMContentLoaded', function() {
+            const HOUSE_MODEL = 'house';
+            const DEFAULT_MQTT_URL = 'ws://dougs-gardenbox1.local:9001';
+            const DEFAULT_MQTT_TOPIC = 'homeassistant/yambms_shunt/SOC';
 
-            if (!evModel) {
-                resultDiv.innerHTML = '<p class="error-message">Please select an EV model.</p>';
-                return;
+            const evModelSelect = document.getElementById('evModel');
+            const currentSOCInput = document.getElementById('currentSOC');
+            const currentSOCValueSpan = document.getElementById('currentSOCValue');
+            const currentSOCLabelText = document.getElementById('currentSOCLabelText');
+            const liveIndicator = document.getElementById('liveIndicator');
+            const targetSOCInput = document.getElementById('targetSOC');
+            const targetSOCValueSpan = document.getElementById('targetSOCValue');
+            const targetSOCLabelText = document.getElementById('targetSOCLabelText');
+            const kwhNeededSpan = document.getElementById('kwhNeeded');
+            const resultLabelText = document.getElementById('resultLabelText');
+
+            const mqttUrlInput = document.getElementById('mqttUrl');
+            const mqttTopicInput = document.getElementById('mqttTopic');
+            const mqttJsonKeyInput = document.getElementById('mqttJsonKey');
+            const mqttAutoConnectCheckbox = document.getElementById('mqttAutoConnect');
+            const mqttConnectBtn = document.getElementById('mqttConnectBtn');
+            const mqttDisconnectBtn = document.getElementById('mqttDisconnectBtn');
+            const mqttStatusSpan = document.getElementById('mqttStatus');
+            const mqttLastUpdateSpan = document.getElementById('mqttLastUpdate');
+
+            const batteryCapacities = {
+                bolt: 65, // kWh
+                id4: 82,  // kWh
+                leaf: 40, // kWh
+                tardis: 81,  // kWh
+                house: 48   // kWh
+            };
+
+            let mqttClient = null;
+            let liveSOC = null; // last SOC value received from MQTT, 0-100
+
+            // ---- Core calculator logic ----
+
+            function isHouseSelected() {
+                return evModelSelect.value === HOUSE_MODEL;
             }
 
-            if (isNaN(currentSOC) || currentSOC < 0 || currentSOC > 100) {
-                resultDiv.innerHTML = '<p class="error-message">Please enter a valid current SOC (0-100%).</p>';
-                return;
+            function updateLabelsForModel() {
+                if (isHouseSelected()) {
+                    currentSOCLabelText.textContent = 'Home Battery SOC:';
+                    targetSOCLabelText.textContent = 'Reserve SOC (keep at least):';
+                    resultLabelText.textContent = 'kWh available to extract';
+                } else {
+                    currentSOCLabelText.textContent = 'Current State of Charge (SOC):';
+                    targetSOCLabelText.textContent = 'Target State of Charge (SOC):';
+                    resultLabelText.textContent = 'kWh needed';
+                    liveIndicator.textContent = '';
+                }
             }
 
-            if (isNaN(limitSOC) || limitSOC < 0 || limitSOC > 100) {
-                resultDiv.innerHTML = '<p class="error-message">Please enter a valid charge limit SOC (0-100%).</p>';
-                return;
+            function calculateKWhNeeded() {
+                const selectedModel = evModelSelect.value;
+                const batteryCapacity = batteryCapacities[selectedModel];
+                const currentSOC = parseInt(currentSOCInput.value);
+                let targetSOC = parseInt(targetSOCInput.value);
+
+                if (isHouseSelected()) {
+                    // Extracting FROM the house battery: reserve (target) can't exceed current charge.
+                    targetSOC = Math.min(currentSOC, targetSOC);
+                    targetSOCInput.value = targetSOC;
+                    targetSOCValueSpan.textContent = targetSOC;
+
+                    const socDifference = currentSOC - targetSOC;
+                    const kwhAvailable = (socDifference / 100) * batteryCapacity;
+                    kwhNeededSpan.textContent = kwhAvailable.toFixed(2);
+                } else {
+                    // Charging an EV: target must be at or above current.
+                    const effectiveTargetSOC = Math.max(currentSOC, targetSOC);
+                    targetSOCInput.value = effectiveTargetSOC;
+                    targetSOCValueSpan.textContent = effectiveTargetSOC;
+
+                    const socDifference = effectiveTargetSOC - currentSOC;
+                    const kwhNeeded = (socDifference / 100) * batteryCapacity;
+                    kwhNeededSpan.textContent = kwhNeeded.toFixed(2);
+                }
             }
 
-            let batteryCapacityKWh = 0;
-            // let targetSOC = 80; // Target SOC for charging
-            let targetSOC = limitSOC; // Target SOC for charging
+	    // Event listeners
+            evModelSelect.addEventListener('change', function() {
+                updateLabelsForModel();
+                if (isHouseSelected()) {
+                    // Default reserve of 30% when switching to House
+                    targetSOCInput.value = 30;
+                    targetSOCValueSpan.textContent = 30;
+                    if (liveSOC !== null) {
+                        applyLiveSOC();
+                        return;
+                    }
+                } else {
+                    // Reset target SOC to 80% for EV models
+                    targetSOCInput.value = 80;
+                    targetSOCValueSpan.textContent = 80;
 
-            if (evModel === 'bolt') {
-                batteryCapacityKWh = 65; // Bolt EV battery capacity
-            } else if (evModel === 'id4') {
-                batteryCapacityKWh = 82; // ID.4 EV battery capacity
-            } else if (evModel === 'leaf') {
-                batteryCapacityKWh = 40; // Leaf EV battery capacity
-            } else if (evModel === 'tardis') {
-                batteryCapacityKWh = 81; // Tesla MYLR EV battery capacity
-            } else if (evModel === 'house') {
-                batteryCapacityKWh = 48; // 3*DIY Basengreen 314ah LFP battery capacity
+                    // Set default Current SOC to 50% for EV models
+                    currentSOCInput.value = 50;
+                    currentSOCValueSpan.textContent = 50;
+                }
+                calculateKWhNeeded();
+            });
+
+            currentSOCInput.addEventListener('input', function() {
+                currentSOCValueSpan.textContent = currentSOCInput.value;
+                calculateKWhNeeded();
+            });
+
+            targetSOCInput.addEventListener('input', function() {
+                targetSOCValueSpan.textContent = targetSOCInput.value;
+                calculateKWhNeeded();
+            });
+
+            // ---- MQTT logic ----
+
+            function loadMqttSettings() {
+                mqttUrlInput.value = localStorage.getItem('mqttUrl') || DEFAULT_MQTT_URL;
+                mqttTopicInput.value = localStorage.getItem('mqttTopic') || DEFAULT_MQTT_TOPIC;
+                mqttJsonKeyInput.value = localStorage.getItem('mqttJsonKey') || '';
+                mqttAutoConnectCheckbox.checked = localStorage.getItem('mqttAutoConnect') === 'true';
+
+                // Default to true if the item has never been set in localStorage
+                const savedAutoConnect = localStorage.getItem('mqttAutoConnect');
+                mqttAutoConnectCheckbox.checked = savedAutoConnect === null ? true : savedAutoConnect === 'true';
             }
 
-            // Calculate current kWh in battery
-            const currentKWhInBattery = (currentSOC / 100) * batteryCapacityKWh;
-
-            // Calculate target kWh for 80% SOC
-            const targetKWh = (targetSOC / 100) * batteryCapacityKWh;
-
-            // Calculate kWh needed
-            let kWhNeeded = targetKWh - currentKWhInBattery;
-
-            // Ensure kWhNeeded is not negative (if current SOC is  above 80%)
-            if (kWhNeeded < 0) {
-                kWhNeeded = 0;
-                resultDiv.innerHTML = `<p class="result-text">Your EV is already at or above ${targetSOC}% SOC. No charge needed.</p>`;
-            } else {
-                // Use a span with a specific class for the bold H2 number and kWh label
-                resultDiv.innerHTML = `
-		    <p class="result-text">To reach ${targetSOC}% SOC, you will need:</p>
-                    <span class="highlight-kwh">${kWhNeeded.toFixed(2)} kWh</span>
-                `;
+            function saveMqttSettings() {
+                localStorage.setItem('mqttUrl', mqttUrlInput.value.trim());
+                localStorage.setItem('mqttTopic', mqttTopicInput.value.trim());
+                localStorage.setItem('mqttJsonKey', mqttJsonKeyInput.value.trim());
+                localStorage.setItem('mqttAutoConnect', mqttAutoConnectCheckbox.checked);
             }
-        }
+
+            function setMqttStatus(text, color) {
+                mqttStatusSpan.textContent = text;
+                mqttStatusSpan.style.color = color;
+            }
+
+            function applyLiveSOC() {
+                if (liveSOC === null) return;
+                currentSOCInput.value = Math.round(liveSOC);
+                currentSOCValueSpan.textContent = currentSOCInput.value;
+                if (isHouseSelected()) {
+                    liveIndicator.textContent = '(live)';
+                }
+                calculateKWhNeeded();
+            }
+
+            function connectMqtt() {
+                const url = mqttUrlInput.value.trim();
+                const topic = mqttTopicInput.value.trim();
+
+                if (!url || !topic) {
+                    setMqttStatus('Enter broker URL and topic', '#c0392b');
+                    return;
+                }
+                if (typeof mqtt === 'undefined') {
+                    setMqttStatus('MQTT library failed to load', '#c0392b');
+                    return;
+                }
+
+                saveMqttSettings();
+
+                if (mqttClient) {
+                    mqttClient.end(true);
+                    mqttClient = null;
+                }
+
+                setMqttStatus('Connecting…', '#e67e22');
+
+                try {
+                    mqttClient = mqtt.connect(url, {
+                        reconnectPeriod: 5000,
+                        connectTimeout: 8000
+                    });
+                } catch (e) {
+                    setMqttStatus('Invalid broker URL', '#c0392b');
+                    return;
+                }
+
+                mqttClient.on('connect', function() {
+                    setMqttStatus('Connected', '#28a745');
+                    mqttClient.subscribe(topic, function(err) {
+                        if (err) {
+                            setMqttStatus('Subscribe failed', '#c0392b');
+                        }
+                    });
+                });
+
+                mqttClient.on('reconnect', function() {
+                    setMqttStatus('Reconnecting…', '#e67e22');
+                });
+
+                mqttClient.on('close', function() {
+                    setMqttStatus('Disconnected', '#999');
+                });
+
+                mqttClient.on('error', function(err) {
+                    setMqttStatus('Error: ' + (err && err.message ? err.message : 'connection failed'), '#c0392b');
+                });
+
+                mqttClient.on('message', function(receivedTopic, payload) {
+                    if (receivedTopic !== topic) return;
+
+                    const raw = payload.toString();
+                    let value = parseFloat(raw);
+
+                    if (isNaN(value)) {
+                        try {
+                            const obj = JSON.parse(raw);
+                            const key = mqttJsonKeyInput.value.trim() || 'soc';
+                            value = parseFloat(obj[key]);
+                        } catch (e) {
+                            // not JSON either — ignore this message
+                        }
+                    }
+
+                    if (!isNaN(value)) {
+                        liveSOC = Math.max(0, Math.min(100, value));
+                        mqttLastUpdateSpan.textContent = new Date().toLocaleTimeString();
+                        if (isHouseSelected()) {
+                            applyLiveSOC();
+                        }
+                    }
+                });
+            }
+
+            function disconnectMqtt() {
+                if (mqttClient) {
+                    mqttClient.end(true);
+                    mqttClient = null;
+                }
+                setMqttStatus('Disconnected', '#999');
+                liveIndicator.textContent = '';
+            }
+
+            mqttConnectBtn.addEventListener('click', connectMqtt);
+            mqttDisconnectBtn.addEventListener('click', disconnectMqtt);
+
+            // ---- Init ----
+            loadMqttSettings();
+            updateLabelsForModel();
+            calculateKWhNeeded();
+
+            if (mqttAutoConnectCheckbox.checked && mqttUrlInput.value && mqttTopicInput.value) {
+                connectMqtt();
+            }
+        });
     </script>
 </body>
 </html>
